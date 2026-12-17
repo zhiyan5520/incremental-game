@@ -8,7 +8,8 @@ object OfflineEarningsCalculator {
         if (snapshot.lastSavedUnixMs <= 0L) return 0.0
         val elapsedMs = nowUnixMs - snapshot.lastSavedUnixMs
         if (elapsedMs < 1000L) return 0.0
-        val elapsedSeconds = (elapsedMs / 1000L).coerceAtMost(Economy.MAX_OFFLINE_SECONDS)
+        val cap = Economy.offlineCapSeconds(snapshot)
+        val elapsedSeconds = (elapsedMs / 1000L).coerceAtMost(cap)
         return Economy.productionPerSecond(snapshot) * elapsedSeconds
     }
 }

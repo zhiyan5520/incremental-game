@@ -18,7 +18,7 @@ class GameRepositoryTest {
         val now = 5_000_000L
         val s = repo.load(now)
         assertEquals(now, s.lastSavedUnixMs)
-        assertEquals(10.0, s.gold, 1e-6)
+        assertEquals(15.0, s.gold, 1e-6)
     }
 
     @Test
@@ -27,14 +27,14 @@ class GameRepositoryTest {
         val repo = GameRepository(store, SimpleGameSaveMigrator())
         val original = GameSnapshot.initial(1_000L).copy(
             gold = 123.45,
-            minerCount = 7,
-            upgradePurchased = true
+            generators = mapOf("miner" to 7),
+            upgrades = mapOf("miner_boost" to 2)
         )
         repo.save(original)
         val loaded = repo.load(2_000L)
         assertEquals(123.45, loaded.gold, 1e-6)
-        assertEquals(7, loaded.minerCount)
-        assertEquals(true, loaded.upgradePurchased)
+        assertEquals(7, loaded.generators["miner"])
+        assertEquals(2, loaded.upgrades["miner_boost"])
     }
 
     @Test
@@ -43,6 +43,8 @@ class GameRepositoryTest {
             """
             version=1
             gold=50.0
+            minerCount=3
+            upgradePurchased=true
             lastSavedUnixMs=1000000
             """.trimIndent()
         )
@@ -50,7 +52,8 @@ class GameRepositoryTest {
         val loaded = repo.load(2_000_000L)
         assertEquals(GameSnapshot.CURRENT_VERSION, loaded.version)
         assertEquals(50.0, loaded.gold, 1e-6)
-        assertEquals(0, loaded.minerCount)
+        assertEquals(3, loaded.generators["miner"])
+        assertEquals(1, loaded.upgrades["miner_boost"])
     }
 
     @Test
@@ -58,6 +61,6 @@ class GameRepositoryTest {
         val repo = GameRepository(FakeSaveStore("garbage"), SimpleGameSaveMigrator())
         val s = repo.load(9_000L)
         assertEquals(9_000L, s.lastSavedUnixMs)
-        assertEquals(10.0, s.gold, 1e-6)
+        assertEquals(15.0, s.gold, 1e-6)
     }
 }
