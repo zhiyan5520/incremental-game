@@ -2,14 +2,18 @@ package com.example.incremental.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 @Composable
@@ -43,13 +48,21 @@ fun MainGameScreen(viewModel: GameViewModel) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(10_000L)
+            viewModel.saveNow()
+        }
+    }
+
     Scaffold { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "金币：${NumberFormatter.format(state.gold)}",
@@ -59,31 +72,96 @@ fun MainGameScreen(viewModel: GameViewModel) {
                 text = "每秒产出：${NumberFormatter.format(state.goldPerSecond)}",
                 style = MaterialTheme.typography.titleMedium
             )
+            Text(
+                text = "累计收益：${NumberFormatter.format(state.totalGoldEarned)}  |  转生点：${state.prestigePoints}",
+                style = MaterialTheme.typography.bodyMedium
+            )
 
-            Spacer(Modifier.height(8.dp))
-
-            Button(
-                onClick = viewModel::onBuyMiner,
-                enabled = state.canBuyMiner,
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    "购买矿工（已有 ${state.minerOwned}）- ${NumberFormatter.format(state.minerNextCost)}"
-                )
+                BuyMode.values().forEach { mode ->
+                    if (state.buyMode == mode) {
+                        Button(
+                            onClick = { viewModel.onBuyModeChange(mode) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(mode.label) }
+                    } else {
+                        OutlinedButton(
+                            onClick = { viewModel.onBuyModeChange(mode) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(mode.label) }
+                    }
+                }
             }
 
-            Button(
-                onClick = viewModel::onBuyUpgrade,
-                enabled = state.canBuyUpgrade,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (state.upgradePurchased) {
-                        "强化镐：已购买（产出 ×2）"
-                    } else {
-                        "强化镐（产出 ×2）- ${NumberFormatter.format(state.upgradeCost)}"
+            HorizontalDivider()
+            Text("建筑", style = MaterialTheme.typography.titleLarge)
+
+            state.generators.forEach { item ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("${item.name}  (已有 ${item.owned})", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "产出：${NumberFormatter.format(item.productionPerSecond)} /秒",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (!item.unlocked) {
+                            Text(item.unlockHint, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(
+                            onClick = { viewModel.onBuyGenerator(item.id) },
+                            enabled = item.canBuy,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                        ) {
+                            val qtyText = if (state.buyMode == BuyMode.MAX) "MAX(${item.displayQuantity})" else "x${item.displayQuantity}"
+                            Text("购买 $qtyText - ${NumberFormatter.format(item.cost)}")
+                        }
                     }
-                )
+                }
+            }
+
+            HorizontalDivider()
+            Text("升级", style = MaterialTheme.typography.titleLarge)
+
+            state.upgrades.forEach { item ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("${item.name} (Lv.${item.level}/${item.maxLevel})", style = MaterialTheme.typography.titleMedium)
+                        Text(item.description, style = MaterialTheme.typography.bodySmall)
+                        if (!item.unlocked) {
+                            Text(item.unlockHint, style = MaterialTheme.typography.bodySmall)
+                        }
+                        val label = when {
+                            item.level >= item.maxLevel -> "已满级"
+                            else -> "升级 - ${NumberFormatter.format(item.cost)}"
+                        }
+                        Button(
+                            onClick = { viewModel.onBuyUpgrade(item.id) },
+                            enabled = item.canBuy,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                        ) { Text(label) }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("转生", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "重置当前进度，每点转生永久提供 +25% 全局产出。累计收益达到 10K 后可转生。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = viewModel::onPrestige,
+                        enabled = state.canPrestige,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    ) {
+                        Text(if (state.canPrestige) "转生获得 +${state.prestigeReward} 点" else "暂不可转生")
+                    }
+                }
             }
         }
     }
@@ -92,13 +170,9 @@ fun MainGameScreen(viewModel: GameViewModel) {
         AlertDialog(
             onDismissRequest = viewModel::onOfflinePopupDismissed,
             title = { Text("离线收益") },
-            text = {
-                Text("离线期间矿工获得了 ${NumberFormatter.format(earnings)} 金币（最多结算 8 小时）。")
-            },
+            text = { Text("离线期间获得了 ${NumberFormatter.format(earnings)} 金币。") },
             confirmButton = {
-                TextButton(onClick = viewModel::onOfflinePopupDismissed) {
-                    Text("收下")
-                }
+                TextButton(onClick = viewModel::onOfflinePopupDismissed) { Text("收下") }
             }
         )
     }
